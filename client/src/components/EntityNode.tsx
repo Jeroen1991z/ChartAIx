@@ -1,6 +1,6 @@
 import { Handle, Position } from "@xyflow/react";
-import type { Entity } from "../../../shared/chartTypes";
-import { getFlagFromJurisdiction } from "../../../shared/chartTypes";
+import type { Entity } from "@/types/chartTypes";
+import { getFlagFromJurisdiction } from "@/types/chartTypes";
 
 interface EntityNodeProps {
   data: Entity;

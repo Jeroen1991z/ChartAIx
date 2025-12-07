@@ -1,74 +1,97 @@
 # ChartAI - Corporate Structure Visualization AI
 
-ChartAI is an AI-powered tool designed to extract and visualize complex corporate structures from legal documents and text descriptions. It uses advanced LLMs to parse entity relationships (ownership, debt, control) and renders them as interactive, auto-arranged diagrams.
+ChartAI is an AI-powered tool that extracts and visualizes complex corporate structures from legal documents and text. It uses Gemini AI to parse entity relationships (ownership, debt, control) and renders them as interactive, auto-arranged diagrams.
 
 ## Features
 
 - **AI-Powered Extraction**: Automatically parses legal text to identify entities (Corporations, LLCs, Partnerships, etc.) and relationships.
+- **Document Upload**: Upload PDF, DOCX, PPTX, and image files for analysis using Docling.
 - **Interactive Visualization**: Renders corporate structures using React Flow with automatic layout (elkjs).
 - **Smart Routing**: Intelligent edge routing to minimize crossing and improve readability.
 - **Chat Interface**: Refine and modify charts using natural language commands.
-- **Document Support**: Upload documents for analysis (PDF/Text support via extraction scripts).
 - **Export**: Export charts as images for reports and presentations.
 
 ## Tech Stack
 
-- **Frontend**: React, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Flow, elkjs
-- **Backend**: Node.js, Express, tRPC
-- **Database**: Drizzle ORM (SQLite/PostgreSQL compatible schema)
-- **AI/ML**: Python (for document extraction), LLM Integration
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Flow, elkjs
+- **Document Extraction**: Python Flask server with Docling
+- **AI**: Google Gemini 2.5 Flash
 
 ## Prerequisites
 
 - Node.js (v18+)
-- pnpm (v9+)
-- Python 3.10+ (for document extraction scripts)
+- npm or pnpm
+- Python 3.10+ (for document extraction)
 
 ## Installation
 
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd chartai-mvp
-   ```
+### 1. Frontend Setup
 
-2. **Install dependencies**
-   ```bash
-   pnpm install
-   ```
+\`\`\`bash
+# Install dependencies
+npm install
 
-3. **Set up Environment Variables**
-   Create a `.env` file in the root directory and configure your keys:
-   ```env
-   # AI Configuration
-   POE_API_KEY=your_api_key_here
-   
-   # Database
-   DATABASE_URL=file:local.db
-   ```
+# Create .env file with your Gemini API key
+echo "VITE_GEMINI_API_KEY=your_api_key_here" > .env
 
-4. **Initialize Database**
-   ```bash
-   pnpm db:push
-   ```
+# Start the frontend dev server
+npm run dev
+\`\`\`
 
-## Running the Application
+The frontend will be available at http://localhost:5173
 
-Start the development server:
+### 2. Document Extraction Server (Optional - for PDF/DOCX upload)
 
-```bash
-pnpm dev
-```
+\`\`\`bash
+# Create Python virtual environment
+cd server
+python3 -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
 
-The application will be available at `http://localhost:5000` (or the port specified in your console).
+# Install dependencies
+pip install -r requirements.txt
 
-## Project Structure
+# Start the extraction server
+python extract_server.py
+\`\`\`
 
-- `client/`: Frontend React application
-  - `src/components/`: UI components and Chart visualization logic
-  - `src/lib/`: Utilities, including the layout engine
-- `server/`: Backend Express server
-  - `routers.ts`: tRPC API definitions
-  - `scripts/`: Python scripts for document processing
-- `drizzle/`: Database schema and migrations
-- `shared/`: Shared types between client and server
+The extraction server will run on http://localhost:5001
+
+**Note**: The first time you extract a document, Docling will download required ML models (~2GB). This only happens once.
+
+## Usage
+
+### Text Input
+1. Open the app at http://localhost:5173
+2. Paste legal text describing corporate structure in the chat
+3. The AI will extract entities and relationships and display them as a diagram
+
+### Document Upload
+1. Start the Python extraction server (see above)
+2. Click the 📎 button in the chat
+3. Upload a PDF, DOCX, PPTX, or image file
+4. The document text will be extracted and analyzed
+
+### Refining Charts
+Once a chart is generated, you can refine it with natural language:
+- "Add a new entity called HoldCo"
+- "Change the ownership from 65% to 80%"
+- "Add a debt relationship between Bank X and Company Y"
+
+## Environment Variables
+
+| Variable | Description | Required |
+|----------|-------------|----------|
+| \`VITE_GEMINI_API_KEY\` | Google Gemini API key | Yes |
+| \`VITE_EXTRACT_SERVER_URL\` | Document extraction server URL (default: http://localhost:5001) | No |
+
+## Supported Document Formats
+
+- PDF (.pdf)
+- Microsoft Word (.docx, .doc)
+- Microsoft PowerPoint (.pptx, .ppt)
+- Images (.png, .jpg, .jpeg, .tiff, .bmp)
+
+## License
+
+MIT

@@ -9,7 +9,6 @@ import {
   useNodesState,
   useEdgesState,
   type OnNodeDrag,
-  useReactFlow,
   getNodesBounds,
   getViewportForBounds,
 } from "@xyflow/react";
@@ -19,7 +18,6 @@ import { EntityNode } from "./EntityNode";
 import { useChartStore } from "@/stores/chartStore";
 import { layoutChart } from "@/lib/layoutEngine";
 import { Loader2, RotateCcw, Download, ImageIcon } from "lucide-react";
-import { trpc } from "@/lib/trpc";
 import { Button } from "./ui/button";
 import { toast } from "sonner";
 import { EdgeToolbar } from "./EdgeToolbar";
@@ -30,11 +28,10 @@ const nodeTypes = {
 };
 
 export function ChartCanvas() {
-  const { chartData, currentChartId, setChartData } = useChartStore();
+  const { chartData, setChartData, updateNodePosition, resetLayout } = useChartStore();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [isLayouting, setIsLayouting] = useState(false);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [selectedEdge, setSelectedEdge] = useState<{
     id: string;
     sourceHandle: string;
@@ -48,31 +45,10 @@ export function ChartCanvas() {
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   
-  // Track previous entity/relationship counts to detect deletions vs new charts
   const prevCountsRef = useRef<{ entities: number; relationships: number } | null>(null);
-  // Track previous entity IDs to detect if it's just a property update
   const prevEntityIdsRef = useRef<Set<string>>(new Set());
 
-  const updatePositionMutation = trpc.chart.updateNodePositions.useMutation({
-    onSuccess: () => {
-      setHasUnsavedChanges(false);
-    },
-    onError: (error) => {
-      console.error("Failed to save layout:", error.message);
-    },
-  });
-
-  const resetLayoutMutation = trpc.chart.resetLayout.useMutation({
-    onSuccess: (updatedChart) => {
-      setChartData(updatedChart.data);
-      toast.success("Layout reset to auto-layout");
-    },
-    onError: (error) => {
-      toast.error("Failed to reset layout: " + error.message);
-    },
-  });
-
-  // Initial layout when chart data changes (but skip for deletions and property updates)
+  // Layout when chart data changes
   useEffect(() => {
     if (!chartData) {
       setNodes([]);
@@ -88,29 +64,24 @@ export function ChartCanvas() {
     };
     const prevCounts = prevCountsRef.current;
     
-    // Get current entity IDs
     const currentEntityIds = new Set(chartData.entities?.map(e => e.id) || []);
     const prevEntityIds = prevEntityIdsRef.current;
     
-    // Check if this is a deletion (counts decreased)
     const isDeletion = prevCounts && (
       currentCounts.entities < prevCounts.entities ||
       currentCounts.relationships < prevCounts.relationships
     );
     
-    // Check if this is just a property update (same entities, same count)
     const isPropertyUpdate = prevCounts && 
       currentCounts.entities === prevCounts.entities &&
       currentCounts.relationships === prevCounts.relationships &&
       currentEntityIds.size === prevEntityIds.size &&
-      [...currentEntityIds].every(id => prevEntityIds.has(id));
+      Array.from(currentEntityIds).every(id => prevEntityIds.has(id));
     
-    // Update refs for next comparison
     prevCountsRef.current = currentCounts;
     prevEntityIdsRef.current = currentEntityIds;
     
     if (isPropertyUpdate) {
-      // Just update node data in place without re-layout
       setNodes((prevNodes) => prevNodes.map(node => {
         const updatedEntity = chartData.entities?.find(e => e.id === node.id);
         if (updatedEntity) {
@@ -119,11 +90,22 @@ export function ChartCanvas() {
         return node;
       }));
       
-      // Update edge labels if relationships changed
       setEdges((prevEdges) => prevEdges.map(edge => {
         const updatedRel = chartData.relationships?.find(r => r.id === edge.id);
         if (updatedRel) {
-          return { ...edge, label: updatedRel.label };
+          // Update all edge properties including source and target
+          return { 
+            ...edge, 
+            source: updatedRel.source,
+            target: updatedRel.target,
+            label: updatedRel.label,
+            data: {
+              ...edge.data,
+              type: updatedRel.type,
+              label: updatedRel.label,
+              style: updatedRel.style,
+            }
+          };
         }
         return edge;
       }));
@@ -131,11 +113,8 @@ export function ChartCanvas() {
     }
     
     if (isDeletion) {
-      // For deletions, just update nodes/edges without full re-layout
-      // Remove deleted entities from current nodes
       setNodes((prevNodes) => prevNodes.filter(n => currentEntityIds.has(n.id)));
       
-      // Remove edges connected to deleted entities AND edges for deleted relationships
       const currentRelIds = new Set(chartData.relationships?.map(r => r.id) || []);
       setEdges((prevEdges) => prevEdges.filter(e => 
         currentRelIds.has(e.id) && 
@@ -164,32 +143,26 @@ export function ChartCanvas() {
     (_event: React.MouseEvent, node: Node, nodes: Node[]) => {
       setIsDragging(true);
       
-      const SNAP_THRESHOLD = 10; // pixels
+      const SNAP_THRESHOLD = 10;
       const verticalGuides: number[] = [];
       const horizontalGuides: number[] = [];
       
-      // Get center position of dragged node
       const draggedCenterX = node.position.x + (node.width || 0) / 2;
       const draggedCenterY = node.position.y + (node.height || 0) / 2;
       
-      // Check alignment with other nodes
       nodes.forEach((otherNode) => {
         if (otherNode.id === node.id) return;
         
         const otherCenterX = otherNode.position.x + (otherNode.width || 0) / 2;
         const otherCenterY = otherNode.position.y + (otherNode.height || 0) / 2;
         
-        // Vertical alignment (same X)
         if (Math.abs(draggedCenterX - otherCenterX) < SNAP_THRESHOLD) {
           verticalGuides.push(otherCenterX);
-          // Snap the node
           node.position.x = otherCenterX - (node.width || 0) / 2;
         }
         
-        // Horizontal alignment (same Y)
         if (Math.abs(draggedCenterY - otherCenterY) < SNAP_THRESHOLD) {
           horizontalGuides.push(otherCenterY);
-          // Snap the node
           node.position.y = otherCenterY - (node.height || 0) / 2;
         }
       });
@@ -199,43 +172,37 @@ export function ChartCanvas() {
     []
   );
 
-  // Handle node drag end - save positions to database
+  // Handle node drag end - update store
   const onNodeDragStop: OnNodeDrag = useCallback(
-    (_event: React.MouseEvent, _node: Node, nodes: Node[]) => {
-      if (!currentChartId) return;
-      
-      // Clear alignment guides
+    (_event: React.MouseEvent, node: Node) => {
       setIsDragging(false);
       setAlignmentGuides({ vertical: [], horizontal: [] });
-
-      // Extract positions from all nodes
-      const positions = nodes.map((node) => ({
-        id: node.id,
-        x: node.position.x,
-        y: node.position.y,
-      }));
-
-      // Update local state immediately
-      setHasUnsavedChanges(true);
-
-      // Debounce the database update
-      const timeoutId = setTimeout(() => {
-        updatePositionMutation.mutate({
-          chartId: currentChartId,
-          positions,
-        });
-      }, 1000);
-
-      return () => clearTimeout(timeoutId);
+      
+      // Update position in store
+      updateNodePosition(node.id, node.position.x, node.position.y);
     },
-    [currentChartId, updatePositionMutation]
+    [updateNodePosition]
   );
 
   // Handle reset layout button
   const handleResetLayout = useCallback(() => {
-    if (!currentChartId) return;
-    resetLayoutMutation.mutate({ chartId: currentChartId });
-  }, [currentChartId, resetLayoutMutation]);
+    resetLayout();
+    // Trigger re-layout
+    if (chartData) {
+      setIsLayouting(true);
+      layoutChart(chartData)
+        .then(({ nodes: layoutedNodes, edges: layoutedEdges }) => {
+          setNodes(layoutedNodes);
+          setEdges(layoutedEdges);
+          setIsLayouting(false);
+          toast.success("Layout reset");
+        })
+        .catch((error) => {
+          console.error("Layout error:", error);
+          setIsLayouting(false);
+        });
+    }
+  }, [chartData, resetLayout, setNodes, setEdges]);
 
   // Handle edge click - open toolbar
   const onEdgeClick = useCallback((_event: React.MouseEvent, edge: Edge) => {
@@ -246,33 +213,9 @@ export function ChartCanvas() {
     });
   }, []);
 
-  // Update edge handles mutation with optimistic updates
-  const updateEdgeHandlesMutation = trpc.chart.updateEdgeHandles.useMutation({
-    onError: (error) => {
-      toast.error("Failed to update: " + error.message);
-      // Revert optimistic update on error - trigger re-layout
-      if (chartData) {
-        setIsLayouting(true);
-        layoutChart(chartData)
-          .then(({ nodes: layoutedNodes, edges: layoutedEdges }) => {
-            setNodes(layoutedNodes);
-            setEdges(layoutedEdges);
-            setIsLayouting(false);
-          })
-          .catch((error) => {
-            console.error("Layout error:", error);
-            setIsLayouting(false);
-          });
-      }
-    },
-  });
-
-  // Handle edge toolbar update with optimistic UI update
+  // Handle edge toolbar update
   const handleEdgeHandleUpdate = useCallback(
     (edgeId: string, sourceHandle: string, targetHandle: string) => {
-      if (!currentChartId || !chartData) return;
-      
-      // Optimistic update: update edges state directly (no re-layout)
       setEdges((currentEdges) => 
         currentEdges.map((edge) => 
           edge.id === edgeId
@@ -281,57 +224,14 @@ export function ChartCanvas() {
         )
       );
       
-      // Update selected edge state
       setSelectedEdge(prev => prev ? { ...prev, sourceHandle, targetHandle } : null);
-      
-      // Update chartData in background for persistence (without triggering useEffect)
-      const edgeIndex = parseInt(edgeId.replace("edge-", ""));
-      if (chartData.relationships[edgeIndex]) {
-        chartData.relationships[edgeIndex].sourceHandle = sourceHandle as "top" | "bottom" | "left" | "right" | "left-source" | "right-source";
-        chartData.relationships[edgeIndex].targetHandle = targetHandle as "top" | "bottom" | "left" | "right";
-      }
-      
-      // Background sync to database (no toast on success)
-      updateEdgeHandlesMutation.mutate({
-        chartId: currentChartId,
-        edgeId,
-        sourceHandle,
-        targetHandle,
-      });
     },
-    [currentChartId, chartData, updateEdgeHandlesMutation, setEdges]
-  );
-
-  // Reconnect edge mutation
-  const reconnectEdgeMutation = trpc.chart.reconnectEdge.useMutation({
-    onSuccess: (updatedChart) => {
-      setChartData(updatedChart.data);
-      toast.success("Edge reconnected");
-    },
-    onError: (error: any) => {
-      toast.error("Failed to reconnect: " + error.message);
-    },
-  });
-
-  // Handle edge reconnection (drag edge endpoint to different node/handle)
-  const onReconnect = useCallback(
-    (oldEdge: Edge, newConnection: any) => {
-      if (!currentChartId) return;
-      reconnectEdgeMutation.mutate({
-        chartId: currentChartId,
-        edgeId: oldEdge.id,
-        newSource: newConnection.source,
-        newTarget: newConnection.target,
-        newSourceHandle: newConnection.sourceHandle || "bottom",
-        newTargetHandle: newConnection.targetHandle || "top",
-      });
-    },
-    [currentChartId, reconnectEdgeMutation]
+    [setEdges]
   );
 
   const nodeTypesMemoed = useMemo(() => nodeTypes, []);
 
-  // Export chart as image - must be before conditional returns
+  // Export chart as image
   const handleExport = useCallback(async (format: 'png' | 'jpeg') => {
     const viewport = document.querySelector('.react-flow__viewport') as HTMLElement;
     if (!viewport) {
@@ -343,15 +243,12 @@ export function ChartCanvas() {
     setShowExportMenu(false);
 
     try {
-      // Get the bounds of all nodes
       const nodesBounds = getNodesBounds(nodes);
       const padding = 50;
       
-      // Calculate dimensions with padding
       const width = nodesBounds.width + padding * 2;
       const height = nodesBounds.height + padding * 2;
       
-      // Get viewport transform for the bounds
       const transform = getViewportForBounds(
         nodesBounds,
         width,
@@ -379,7 +276,6 @@ export function ChartCanvas() {
         dataUrl = await toJpeg(viewport, { ...exportOptions, quality: 0.95 });
       }
 
-      // Create download link
       const link = document.createElement('a');
       link.download = `chart-${Date.now()}.${format}`;
       link.href = dataUrl;
@@ -462,7 +358,6 @@ export function ChartCanvas() {
           variant="outline"
           size="sm"
           onClick={handleResetLayout}
-          disabled={resetLayoutMutation.isPending}
           className="bg-white shadow-md"
         >
           <RotateCcw className="w-4 h-4 mr-2" />
@@ -495,9 +390,7 @@ export function ChartCanvas() {
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onEdgeClick={onEdgeClick}
-        onReconnect={onReconnect}
         nodesDraggable={true}
-        edgesReconnectable={true}
         fitView
         minZoom={0.1}
         maxZoom={2}

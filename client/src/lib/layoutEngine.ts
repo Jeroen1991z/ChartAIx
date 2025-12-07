@@ -1,6 +1,6 @@
 import ELK from "elkjs/lib/elk.bundled.js";
 import type { Node, Edge } from "@xyflow/react";
-import type { ChartData, RelationshipType } from "../../../shared/chartTypes";
+import type { ChartData, RelationshipType } from "@/types/chartTypes";
 
 const elk = new ELK();
 

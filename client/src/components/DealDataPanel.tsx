@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Entity, Relationship } from "../../../shared/chartTypes";
+import type { Entity, Relationship } from "@/types/chartTypes";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";

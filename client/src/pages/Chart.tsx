@@ -2,63 +2,26 @@ import { ChatSidebar } from "@/components/ChatSidebar";
 import { ChartCanvas } from "@/components/ChartCanvas";
 import { DealDataPanel } from "@/components/DealDataPanel";
 import { Button } from "@/components/ui/button";
-import { trpc } from "@/lib/trpc";
 import { useChartStore } from "@/stores/chartStore";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 
 export default function Chart() {
-  const { currentChartId, setChartData } = useChartStore();
+  const { 
+    chartData, 
+    updateEntity, 
+    deleteEntity, 
+    addEntity,
+    updateRelationship,
+    deleteRelationship,
+    addRelationship,
+  } = useChartStore();
+  
   const [showChatSidebar, setShowChatSidebar] = useState(true);
   const [showDealDataPanel, setShowDealDataPanel] = useState(true);
-  
-  // All hooks must be called unconditionally at the top level
-  const utils = trpc.useUtils();
-  const { data: chartData } = trpc.chart.get.useQuery(
-    { chartId: currentChartId! },
-    { enabled: !!currentChartId }
-  );
 
-  const updateEntityMutation = trpc.chart.updateEntity.useMutation({
-    onSuccess: () => {
-      utils.chart.get.invalidate({ chartId: currentChartId! });
-    },
-  });
-  const deleteEntityMutation = trpc.chart.deleteEntity.useMutation({
-    onSuccess: () => {
-      utils.chart.get.invalidate({ chartId: currentChartId! });
-    },
-  });
-  const addEntityMutation = trpc.chart.addEntity.useMutation({
-    onSuccess: () => {
-      utils.chart.get.invalidate({ chartId: currentChartId! });
-    },
-  });
-  const updateRelationshipMutation = trpc.chart.updateRelationship.useMutation({
-    onSuccess: () => {
-      utils.chart.get.invalidate({ chartId: currentChartId! });
-    },
-  });
-  const deleteRelationshipMutation = trpc.chart.deleteRelationship.useMutation({
-    onSuccess: () => {
-      utils.chart.get.invalidate({ chartId: currentChartId! });
-    },
-  });
-  const addRelationshipMutation = trpc.chart.addRelationship.useMutation({
-    onSuccess: () => {
-      utils.chart.get.invalidate({ chartId: currentChartId! });
-    },
-  });
-
-  const entities = chartData?.chart?.data?.entities || [];
-  const relationships = chartData?.chart?.data?.relationships || [];
-
-  // Sync query data to Zustand store so ChartCanvas can react to changes
-  useEffect(() => {
-    if (chartData?.chart?.data) {
-      setChartData(chartData.chart.data);
-    }
-  }, [chartData, setChartData]);
+  const entities = chartData?.entities || [];
+  const relationships = chartData?.relationships || [];
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -86,7 +49,7 @@ export default function Chart() {
               <PanelLeftOpen className="w-4 h-4" />
             )}
           </Button>
-          {currentChartId && (
+          {chartData && (
             <Button
               variant="outline"
               size="sm"
@@ -106,35 +69,17 @@ export default function Chart() {
       </div>
 
       {/* Deal Data Panel - collapsible */}
-      {currentChartId && showDealDataPanel && (
+      {chartData && showDealDataPanel && (
         <div className="w-[320px] min-w-[300px] max-w-[380px] flex-shrink-0">
           <DealDataPanel
             entities={entities}
             relationships={relationships}
-            onUpdateEntity={(entityId, updates) => {
-              if (!currentChartId) return;
-              updateEntityMutation.mutate({ chartId: currentChartId, entityId, updates });
-            }}
-            onDeleteEntity={(entityId) => {
-              if (!currentChartId) return;
-              deleteEntityMutation.mutate({ chartId: currentChartId, entityId });
-            }}
-            onAddEntity={(entity) => {
-              if (!currentChartId) return;
-              addEntityMutation.mutate({ chartId: currentChartId, entity });
-            }}
-            onUpdateRelationship={(relationshipId, updates) => {
-              if (!currentChartId) return;
-              updateRelationshipMutation.mutate({ chartId: currentChartId, relationshipId, updates });
-            }}
-            onDeleteRelationship={(relationshipId) => {
-              if (!currentChartId) return;
-              deleteRelationshipMutation.mutate({ chartId: currentChartId, relationshipId });
-            }}
-            onAddRelationship={(relationship) => {
-              if (!currentChartId) return;
-              addRelationshipMutation.mutate({ chartId: currentChartId, relationship });
-            }}
+            onUpdateEntity={updateEntity}
+            onDeleteEntity={deleteEntity}
+            onAddEntity={addEntity}
+            onUpdateRelationship={updateRelationship}
+            onDeleteRelationship={deleteRelationship}
+            onAddRelationship={addRelationship}
           />
         </div>
       )}
