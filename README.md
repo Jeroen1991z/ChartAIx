@@ -2,6 +2,10 @@
 
 ChartAI is an AI-powered tool that extracts and visualizes complex corporate structures from legal documents and text. It uses Gemini AI to parse entity relationships (ownership, debt, control) and renders them as interactive, auto-arranged diagrams.
 
+## Demo
+
+https://github.com/user-attachments/assets/f43ee04d-d28d-4bbd-85c8-6f5d51e9857f
+
 ## Features
 
 - **AI-Powered Extraction**: Automatically parses legal text to identify entities (Corporations, LLCs, Partnerships, etc.) and relationships.
